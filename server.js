@@ -139,10 +139,25 @@ async function getHistory(market, range) {
   return cached(`history:${market}:${range}`, async () => {
     if (market === 'vietnam') {
       if (range === '24h') {
-        const { compact } = vietnamDateParts();
-        const raw = await fetchJson(`https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price-history?date=${compact}`);
-        const points = parsePnjIntraday(raw);
-        return { market, range, unit: 'VND/lượng', points, source: 'PNJ' };
+        let lastError;
+        for (let offset = 0; offset < 7; offset += 1) {
+          const candidate = new Date(Date.now() - offset * 86_400_000);
+          const { compact, iso } = vietnamDateParts(candidate);
+          try {
+            const raw = await fetchJson(`https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price-history?date=${compact}`, 8_000, 1);
+            const points = parsePnjIntraday(raw);
+            if (points.length) {
+              return {
+                market, range, unit: 'VND/lượng', points,
+                source: offset === 0 ? 'PNJ' : 'PNJ · phiên gần nhất',
+                asOf: iso
+              };
+            }
+          } catch (error) {
+            lastError = error;
+          }
+        }
+        throw lastError || new Error('Không có dữ liệu SJC trong 7 ngày gần nhất.');
       }
 
       const [csv, liveRaw] = await Promise.all([
@@ -261,9 +276,14 @@ async function serveStatic(req, res) {
   if (!filePath.startsWith(PUBLIC_DIR)) return sendJson(res, 403, { error: 'Forbidden' });
   try {
     const content = await fs.readFile(filePath);
+    const extension = path.extname(filePath);
+    const cacheControl = ['.html', '.js', '.css'].includes(extension)
+      ? 'no-store, max-age=0'
+      : 'public, max-age=3600';
     res.writeHead(200, {
       'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
-      'cache-control': filePath.endsWith('.html') ? 'no-cache' : 'public, max-age=3600',
+      'cache-control': cacheControl,
+      'x-kim-gia-version': '2026.12.01.3',
       'x-content-type-options': 'nosniff'
     });
     res.end(content);

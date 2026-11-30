@@ -5,6 +5,7 @@ const RANGE_LABELS = {
   '24h': '24 giờ gần nhất', '7d': '7 ngày gần nhất', '1m': '1 tháng gần nhất',
   '3m': '3 tháng gần nhất', '1y': '1 năm gần nhất', '5y': '5 năm gần nhất'
 };
+const APP_VERSION = '2026.12.01.3';
 
 let dashboardData = null;
 let activeRequest = null;
@@ -13,6 +14,8 @@ let activeMarket = 'world';
 let activeRange = '24h';
 let activeHistory = [];
 let activeHistoryMeta = { market: 'world', range: '24h', unit: 'USD/oz', source: 'XAUS' };
+
+document.documentElement.dataset.appVersion = APP_VERSION;
 
 const initialParams = new URLSearchParams(window.location.search);
 if (['world', 'vietnam'].includes(initialParams.get('market'))) activeMarket = initialParams.get('market');
@@ -194,6 +197,13 @@ async function loadHistory() {
     renderHistory(data.points || [], data);
   } catch (error) {
     if (error.name !== 'AbortError') {
+      activeMarket = activeHistoryMeta.market;
+      activeRange = activeHistoryMeta.range;
+      syncControlState();
+      const fallbackUrl = new URL(window.location.href);
+      fallbackUrl.searchParams.set('market', activeMarket);
+      fallbackUrl.searchParams.set('range', activeRange);
+      window.history.replaceState({}, '', fallbackUrl);
       $('#errorMessage').textContent = `Không thể tải lịch sử giá: ${error.message}`;
       $('#errorAlert').hidden = false;
     }
