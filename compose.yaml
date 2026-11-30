@@ -1,0 +1,10 @@
+services:
+  kim-gia:
+    build: .
+    image: kim-gia-dashboard:latest
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: "8000"
+      CACHE_TTL_MS: "60000"
+    restart: unless-stopped

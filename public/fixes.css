@@ -1,0 +1,26 @@
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+.hero > div:first-child,
+.overview-grid,
+.overview-grid > * {
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .hero > div:first-child,
+  .hero-copy {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .price-row {
+    flex-wrap: wrap;
+  }
+}

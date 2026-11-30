@@ -1,0 +1,13 @@
+{
+  "name": "kim-gia-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dashboard gia vang Viet Nam va the gioi",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
