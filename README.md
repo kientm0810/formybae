@@ -2,6 +2,8 @@
 
 Dashboard hiển thị giá vàng miếng SJC tại Việt Nam và giá XAU/USD thế giới. Ứng dụng dùng Node.js thuần, không có dependency runtime, có cache server 60 giây và tự làm mới giao diện mỗi 5 phút.
 
+Biểu đồ cho phép chuyển giữa giá thế giới (USD/oz) và giá SJC Việt Nam (VNĐ/lượng), với các khoảng 24 giờ, 7 ngày, 1 tháng, 3 tháng, 1 năm và 5 năm. Có thể chia sẻ trực tiếp lựa chọn bằng URL, ví dụ `/?market=vietnam&range=1y`.
+
 ## Chạy bằng Docker
 
 ```bash
@@ -41,5 +43,6 @@ Thay `REGION`, `PROJECT_ID`, `REPOSITORY` bằng giá trị của dự án GCP. 
 
 - Giá vàng trong nước: feed công khai của [taichinh.com](https://taichinh.com/api).
 - Giá vàng thế giới và chuỗi 24 giờ: [XAUS](https://xaus.com/api/).
+- Lịch sử SJC: [SJC Price dataset](https://github.com/vkhuy/SJC-price) và dữ liệu trong ngày của PNJ.
 
 Dữ liệu chỉ mang tính tham khảo, không phải khuyến nghị đầu tư.

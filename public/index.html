@@ -77,11 +77,32 @@
 
       <article class="card chart-card">
         <div class="card-heading chart-heading">
-          <div><p class="label">DIỄN BIẾN XAU / USD</p><h2>24 giờ gần nhất</h2></div>
-          <div class="chart-legend"><span></span>USD / oz</div>
+          <div><p class="label" id="chartMarketLabel">DIỄN BIẾN XAU / USD</p><h2 id="chartRangeTitle">24 giờ gần nhất</h2></div>
+          <div class="chart-legend"><span></span><span id="chartUnit">USD / oz</span></div>
         </div>
-        <div class="chart-wrap"><canvas id="goldChart" aria-label="Biểu đồ giá vàng thế giới 24 giờ"></canvas><div class="chart-tooltip" id="chartTooltip"></div></div>
+        <div class="chart-controls" aria-label="Tùy chọn biểu đồ">
+          <div class="segment-control" id="marketControl" aria-label="Chọn thị trường">
+            <button class="active" type="button" data-market="world">Thế giới</button>
+            <button type="button" data-market="vietnam">Việt Nam</button>
+          </div>
+          <div class="range-control" id="rangeControl" aria-label="Chọn khoảng thời gian">
+            <button class="active" type="button" data-range="24h">24 giờ</button>
+            <button type="button" data-range="7d">7 ngày</button>
+            <button type="button" data-range="1m">1 tháng</button>
+            <button type="button" data-range="3m">3 tháng</button>
+            <button type="button" data-range="1y">1 năm</button>
+            <button type="button" data-range="5y">5 năm</button>
+          </div>
+        </div>
+        <div class="chart-loading" id="chartLoading" hidden>Đang tải dữ liệu lịch sử…</div>
+        <div class="chart-wrap"><canvas id="goldChart" aria-label="Biểu đồ lịch sử giá vàng"></canvas><div class="chart-tooltip" id="chartTooltip"></div></div>
         <div class="chart-axis"><span id="chartStart">—</span><span>Hiện tại</span></div>
+        <div class="chart-kpis">
+          <div><span>Thay đổi</span><strong id="chartChange">—</strong></div>
+          <div><span>Cao nhất</span><strong id="chartHigh">—</strong></div>
+          <div><span>Thấp nhất</span><strong id="chartLow">—</strong></div>
+          <div><span>Nguồn</span><strong id="chartSource">XAUS</strong></div>
+        </div>
       </article>
     </section>
 
@@ -109,7 +130,7 @@
 
   <footer>
     <div class="footer-brand"><span class="brand-mark">K</span><div><strong>KIM GIÁ</strong><small>Dữ liệu để bạn tự tin hơn.</small></div></div>
-    <p>Dữ liệu: <a href="https://taichinh.com/api" target="_blank" rel="noopener">taichinh.com</a> &amp; <a href="https://xaus.com/api/" target="_blank" rel="noopener">XAUS</a>. Không phải khuyến nghị đầu tư.</p>
+    <p>Dữ liệu: <a href="https://taichinh.com/api" target="_blank" rel="noopener">taichinh.com</a>, <a href="https://xaus.com/api/" target="_blank" rel="noopener">XAUS</a> &amp; <a href="https://github.com/vkhuy/SJC-price" target="_blank" rel="noopener">SJC Price</a>. Không phải khuyến nghị đầu tư.</p>
   </footer>
   <script src="/app.js" defer></script>
 </body>

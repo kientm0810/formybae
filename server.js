@@ -37,6 +37,27 @@ async function fetchJson(url, timeoutMs = 10_000, attempts = 2) {
   throw lastError;
 }
 
+async function fetchText(url, timeoutMs = 15_000, attempts = 2) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'user-agent': 'KimGiaDashboard/1.0' }
+      });
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+      return await response.text();
+    } catch (error) {
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError;
+}
+
 async function cached(key, loader) {
   const hit = cache.get(key);
   const now = Date.now();
@@ -62,6 +83,108 @@ function normalizeDomestic(raw) {
     spread: Number(item.sell) - Number(item.buy),
     observedAt: item.observed_at || item.metrics?.sell?.observed_at
   })).filter((item) => Number.isFinite(item.buy) && Number.isFinite(item.sell));
+}
+
+const RANGE_DAYS = { '7d': 7, '1m': 30, '3m': 90, '1y': 365, '5y': 1826 };
+
+function filterRange(points, range) {
+  if (range === '24h' || !RANGE_DAYS[range]) return points;
+  const cutoff = Date.now() - RANGE_DAYS[range] * 86_400_000;
+  return points.filter((point) => point.time >= cutoff);
+}
+
+function downsample(points, maxPoints = 720) {
+  if (points.length <= maxPoints) return points;
+  const result = [];
+  const step = (points.length - 1) / (maxPoints - 1);
+  for (let index = 0; index < maxPoints; index += 1) {
+    result.push(points[Math.round(index * step)]);
+  }
+  return result;
+}
+
+function vietnamDateParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date).reduce((all, part) => ({ ...all, [part.type]: part.value }), {});
+  return { iso: `${parts.year}-${parts.month}-${parts.day}`, compact: `${parts.year}${parts.month}${parts.day}` };
+}
+
+function parseSjcCsv(csv) {
+  return csv.trim().split(/\r?\n/).slice(1).map((line) => {
+    const [date, buy, sell] = line.split(',');
+    return {
+      time: Date.parse(`${date}T12:00:00Z`),
+      buy: Number(buy) * 1_000_000,
+      price: Number(sell) * 1_000_000
+    };
+  }).filter((point) => Number.isFinite(point.time) && Number.isFinite(point.price));
+}
+
+function parsePnjIntraday(raw) {
+  const location = (raw.locations || []).find((item) => item.name === 'TPHCM') || raw.locations?.[0];
+  const sjc = location?.gold_type?.find((item) => item.name === 'SJC');
+  return (sjc?.data || []).map((item) => {
+    const match = String(item.updated_at).match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2}:\d{2})$/);
+    if (!match) return null;
+    return {
+      time: Date.parse(`${match[3]}-${match[2]}-${match[1]}T${match[4]}+07:00`),
+      buy: Number(String(item.gia_mua).replace(',', '.')) * 1_000_000,
+      price: Number(String(item.gia_ban).replace(',', '.')) * 1_000_000
+    };
+  }).filter((point) => point && Number.isFinite(point.price));
+}
+
+async function getHistory(market, range) {
+  return cached(`history:${market}:${range}`, async () => {
+    if (market === 'vietnam') {
+      if (range === '24h') {
+        const { compact } = vietnamDateParts();
+        const raw = await fetchJson(`https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price-history?date=${compact}`);
+        const points = parsePnjIntraday(raw);
+        return { market, range, unit: 'VND/lượng', points, source: 'PNJ' };
+      }
+
+      const [csv, liveRaw] = await Promise.all([
+        fetchText('https://raw.githubusercontent.com/vkhuy/SJC-price/main/docs/data/sjc_final.csv'),
+        fetchJson('https://taichinh.com/api/v1/gold').catch(() => null)
+      ]);
+      let points = parseSjcCsv(csv);
+      if (liveRaw) {
+        const liveItems = normalizeDomestic(liveRaw);
+        if (liveItems.length) {
+          const { iso } = vietnamDateParts();
+          const livePoint = {
+            time: Date.parse(`${iso}T12:00:00Z`),
+            buy: liveItems.reduce((sum, item) => sum + item.buy, 0) / liveItems.length,
+            price: liveItems.reduce((sum, item) => sum + item.sell, 0) / liveItems.length
+          };
+          points = points.filter((point) => new Date(point.time).toISOString().slice(0, 10) !== iso);
+          points.push(livePoint);
+        }
+      }
+      points.sort((a, b) => a.time - b.time);
+      return { market, range, unit: 'VND/lượng', points: downsample(filterRange(points, range)), source: 'SJC Price dataset' };
+    }
+
+    if (range === '24h') {
+      const raw = await fetchJson('https://xaus.com/api/v1/intraday?range=24h');
+      const points = (raw.points || []).map((point) => ({ time: Number(point.t) * 1000, price: Number(point.p) }));
+      return { market, range, unit: 'USD/oz', points, source: 'XAUS' };
+    }
+
+    const [historyRaw, spotRaw] = await Promise.all([
+      fetchJson('https://xaus.com/api/v1/history'),
+      fetchJson('https://xaus.com/api/v1/spot?compact=1')
+    ]);
+    let points = (historyRaw.points || []).map((point) => ({
+      time: Date.parse(`${point.d}T12:00:00Z`), price: Number(point.c)
+    })).filter((point) => Number.isFinite(point.time) && Number.isFinite(point.price));
+    points = filterRange(points, range);
+    points.push({ time: Date.now(), price: Number(spotRaw.spot_usd_oz) });
+    points.sort((a, b) => a.time - b.time);
+    return { market, range, unit: 'USD/oz', points: downsample(points), source: 'XAUS' };
+  });
 }
 
 async function getDashboard() {
@@ -154,6 +277,15 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' });
     if (req.url === '/healthz') return sendJson(res, 200, { status: 'ok' });
+    if (req.url?.startsWith('/api/history')) {
+      const url = new URL(req.url, 'http://localhost');
+      const market = url.searchParams.get('market') || 'world';
+      const range = url.searchParams.get('range') || '24h';
+      if (!['world', 'vietnam'].includes(market) || !['24h', '7d', '1m', '3m', '1y', '5y'].includes(range)) {
+        return sendJson(res, 400, { error: 'Invalid market or range' });
+      }
+      return sendJson(res, 200, await getHistory(market, range));
+    }
     if (req.url?.startsWith('/api/dashboard')) return sendJson(res, 200, await getDashboard());
     await serveStatic(req, res);
   } catch (error) {
